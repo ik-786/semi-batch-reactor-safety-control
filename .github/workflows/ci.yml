@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t reactor-env environment
+      - name: Oracle must score 1
+        run: |
+          out=$(docker run --rm -v "$PWD/tests:/tests" -v "$PWD/solution:/solution" reactor-env \
+            bash -c "bash /solution/solve.sh && bash /tests/test.sh; cat /logs/verifier/reward.txt")
+          echo "$out" | tail -n 5
+          test "$(echo "$out" | tail -n 1)" = "1"
+      - name: Null must score 0
+        run: |
+          out=$(docker run --rm -v "$PWD/tests:/tests" reactor-env \
+            bash -c "bash /tests/test.sh; cat /logs/verifier/reward.txt")
+          test "$(echo "$out" | tail -n 1)" = "0"
