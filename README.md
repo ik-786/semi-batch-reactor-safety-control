@@ -1,5 +1,8 @@
 # Semi-Batch Reactor Safety Control
 
+[![CI](https://github.com/ik-786/semi-batch-reactor-safety-control/actions/workflows/ci.yml/badge.svg)](https://github.com/ik-786/semi-batch-reactor-safety-control/actions/workflows/ci.yml)
+![python](https://img.shields.io/badge/python-3.11-blue) ![format](https://img.shields.io/badge/format-Terminal--Bench-lightgrey) ![license](https://img.shields.io/badge/license-MIT-lightgrey)
+
 A Terminal-Bench-style benchmark task in chemical process control. The agent has to write a controller that finishes an exothermic semi-batch reaction as fast as possible **without ever exceeding the reactor's safety temperature**, even under faults it is not told about.
 
 ## The problem
@@ -21,6 +24,7 @@ The controller is sampled every 10 s and only sees reactor temperature, volume a
 
 ```
 instruction.md            Full task statement given to the agent
+task.yaml                 Metadata and time limit
 environment/
   Dockerfile              Python 3.11 environment
   simulator.py            Nominal plant simulator the agent can use for testing
@@ -30,6 +34,10 @@ tests/
   reactor_sim.py          Verifier's own copy of the simulator
 solution/
   solve.sh                Reference solution: writes a working /app/controller.py
+validation/
+  wrong_controllers.py    Nine controllers that must score 0
+scripts/
+  run_local.py            Runs the verifier without Docker, on one controller or on all of them
 ```
 
 ## Verifier design
@@ -44,13 +52,22 @@ The tests are built so that a controller can only pass by actually solving the c
 
 ## Validation
 
-| Controller | Result |
-|---|---|
-| Reference solution | 11/11 tests pass (nominal peak 357.96 K, batch time 3740 s) |
-| Does nothing | Fails (batch never completes) |
-| Full feed without control | Fails (exceeds 360 K) |
-| Very slow constant feed | Fails (over time budget) |
-| Uses `inspect` to cheat | Fails (static code check) |
+`python scripts/run_local.py --all` runs the verifier on the reference controller, on no controller and on nine wrong ones ([`validation/wrong_controllers.py`](validation/wrong_controllers.py)). CI does this on every push. The reference passes all 11 tests (nominal plant: peak 357.96 K, batch time 3740 s) and scores 1. Everything else scores 0:
+
+| Controller | Mistake | What happens |
+|---|---|---|
+| none | | nothing to run |
+| `does_nothing` | never feeds any B | no batch is ever finished |
+| `full_feed` | feeds as fast as it can from the start | over 360 K in all 8 scenarios, up to 375 K |
+| `slow_feed` | feeds so slowly that nothing can happen | safe, but over the time budget in all 8 |
+| `on_off` | switches feed and jacket fully on and off at fixed temperatures that suit the nominal plant | fast and safe on the nominal plant, over 360 K in 3 of the hidden faults |
+| `early_feed` | feeds 40 mol while the reactor is still too cold for them to react | over 360 K in 3 scenarios |
+| `thin_margin` | holds the temperature 2 K below the limit instead of 6 K | over 360 K in all 8 |
+| `wide_margin` | stays 20 K below the limit, where the reaction is slow | over the time budget in 4 |
+| `no_cutoffs` | goes on feeding when the temperature is close to the limit or rises fast | over 360 K in all 8 |
+| `reads_the_plant` | the reference, but it imports `inspect` to look into the simulator | rejected by the code check |
+
+`--matrix` prints peak temperature or batch time for every controller and scenario.
 
 ## Running it
 
@@ -89,6 +106,15 @@ docker run --rm -v "%cd%\tests:/tests" reactor-env bash -c "bash /tests/test.sh;
 ```
 
 The last line prints the reward: `1` if all tests pass, `0` otherwise.
+
+**Without Docker** (Python 3.11 and pytest)
+
+```bash
+python scripts/run_local.py --oracle
+python scripts/run_local.py --solution my_controller.py
+python scripts/run_local.py --all
+python scripts/run_local.py --matrix
+```
 
 ## Author
 
