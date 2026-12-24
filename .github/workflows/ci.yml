@@ -5,10 +5,23 @@ on:
   pull_request:
 
 jobs:
+  validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - run: pip install pytest==8.3.3
+      - name: Agent and verifier use the same simulator
+        run: cmp tests/reactor_sim.py environment/simulator.py
+      - name: Reference scores 1, no controller and every wrong controller 0
+        run: python scripts/run_local.py --all
+
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: docker build -t reactor-env environment
       - name: Oracle must score 1
         run: |
