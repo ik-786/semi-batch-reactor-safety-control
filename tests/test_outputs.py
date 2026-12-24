@@ -14,7 +14,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(__file__))
 from reactor_sim import NOMINAL, simulate  # noqa: E402
 
-CONTROLLER_PATH = "/app/controller.py"
+CONTROLLER_PATH = os.path.join(os.environ.get("APP_DIR", "/app"), "controller.py")
 
 # Hidden scenarios: plant overrides and time budget [s].
 # Budget = 1.25 x the reference controller's batch time on that scenario.
